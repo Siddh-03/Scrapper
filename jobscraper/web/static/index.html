@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Scraper</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #dfe3e8;
+    --accent: #1f5fbf; --accent-text: #ffffff; --ok: #14804a; --warn: #a15c00; --bad: #b42318;
+    --chip: #eef1f5; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa4b1; --line: #2c333c;
+      --accent: #5b9bff; --accent-text: #0b1220; --ok: #4cc38a; --warn: #f0b35a; --bad: #ff8a80; --chip: #242a32; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 24px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  input[type=text], select { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--text); font: inherit; }
+  input[type=text]:focus, select:focus, button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grid { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin-top: 12px; }
+  .check { display: inline-flex; gap: 7px; align-items: center; font-weight: 400; font-size: 14px; margin: 0; cursor: pointer; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 9px 22px; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  details.sources { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  details.sources > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .group { margin-top: 10px; }
+  .group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 5px; }
+  .srcs { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .srcs .check.off { color: var(--muted); cursor: not-allowed; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+  #status { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 12.5px; padding: 3px 9px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line); }
+  .chip b { font-weight: 600; }
+  .chip.running { border-color: var(--accent); }
+  .chip.done b { color: var(--ok); }
+  .chip.blocked b, .chip.error b { color: var(--bad); }
+  .chip.skipped { color: var(--muted); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .bar .left, .bar .right { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #filter { width: 220px; }
+  .job { border-top: 1px solid var(--line); padding: 12px 0; }
+  .job:first-child { border-top: 0; }
+  .job h2 { font-size: 16px; margin: 0; }
+  .job h2 a { color: var(--accent); text-decoration: none; }
+  .job h2 a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+  .meta span + span::before { content: " · "; }
+  .contacts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .contact { font-size: 13px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--ok); color: var(--ok); text-decoration: none; }
+  .jd { white-space: pre-wrap; font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; margin-top: 8px; max-height: 420px; overflow: auto; }
+  .job details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; width: fit-content; }
+  .empty { color: var(--muted); text-align: center; padding: 28px 0; }
+  .error { color: var(--bad); margin-top: 10px; }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Job Scraper</h1>
+  <p class="sub">Search many job sites at once. Only jobs in the location you type are kept.</p>
+
+  <form class="card" id="form">
+    <div class="grid">
+      <div>
+        <label for="keyword">Job title or skill</label>
+        <input type="text" id="keyword" placeholder="e.g. QA engineer" required maxlength="120" autocomplete="off">
+      </div>
+      <div>
+        <label for="location">Location</label>
+        <input type="text" id="location" placeholder="e.g. Ahmedabad, India" maxlength="120" autocomplete="off">
+        <div class="hint">City first, then country. Leave empty for any location.</div>
+      </div>
+      <div>
+        <label for="limit">Jobs per site</label>
+        <select id="limit"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+      </div>
+      <div>
+        <label for="days">Posted within</label>
+        <select id="days">
+          <option value="0" selected>Any time</option><option value="1">24 hours</option><option value="3">3 days</option>
+          <option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="remote"> Include remote jobs open to this location</label>
+      <label class="check"><input type="checkbox" id="details" checked> Read the full job description (slower)</label>
+    </div>
+    <details class="sources" id="sourcesBox">
+      <summary>Sites to search <span class="tag" id="srcCount"></span></summary>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="small" id="all">Select all</button>
+        <button type="button" class="small" id="none">Clear</button>
+        <span class="hint">"browser" sites open Chrome in the background and take longer.</span>
+      </div>
+      <div id="groups"></div>
+    </details>
+    <div class="row">
+      <button class="primary" id="go" type="submit">Search</button>
+      <button type="button" id="stop" hidden>Stop</button>
+      <span id="formError" class="error" role="alert"></span>
+    </div>
+  </form>
+
+  <section class="card" id="status" aria-live="polite">
+    <div id="statusLine"></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <div class="bar">
+      <div class="left">
+        <strong id="count">0 jobs</strong>
+        <input type="text" id="filter" placeholder="Filter results" aria-label="Filter results">
+        <label class="check"><input type="checkbox" id="onlyContacts"> Only with email or phone</label>
+      </div>
+      <div class="right">
+        <span class="hint">Download:</span>
+        <button type="button" class="small" data-ext="xlsx">Excel</button>
+        <button type="button" class="small" data-ext="csv">CSV</button>
+        <button type="button" class="small" data-ext="json">JSON</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <footer>Runs on your own machine or server. No AI is used: results come straight from the job sites. Contact details are shown only when the post itself contains them.</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  for (const kid of kids) node.append(kid);
+  return node;
+};
+let sources = [], runId = null, jobs = [], timer = null;
+
+async function api(path, options) {
+  const r = await fetch(path, options);
+  if (!r.ok) {
+    let message = r.statusText;
+    try { const body = await r.json(); message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch (e) {}
+    throw new Error(message);
+  }
+  return r.json();
+}
+
+function saved() { try { return JSON.parse(localStorage.getItem('jobscraper') || '{}'); } catch (e) { return {}; } }
+
+async function loadSources() {
+  const data = await api('/api/sources');
+  sources = data.sources;
+  const prev = saved();
+  const groups = {};
+  for (const s of sources) (groups[s.coverage] = groups[s.coverage] || []).push(s);
+  const order = Object.keys(groups).sort((a, b) => (a === 'Global' ? -1 : b === 'Global' ? 1 : a === 'Remote' ? 1 : b === 'Remote' ? -1 : a.localeCompare(b)));
+  $('groups').replaceChildren(...order.map((name) => {
+    const boxes = groups[name].map((s) => {
+      const box = el('input', { type: 'checkbox', value: s.name, disabled: !s.available });
+      box.checked = s.available && (prev.sources ? prev.sources.includes(s.name) : true);
+      box.addEventListener('change', countSources);
+      const label = el('label', { className: 'check' + (s.available ? '' : ' off'), title: s.available ? (s.note || s.home) : s.reason }, box, ' ' + s.label);
+      if (s.kind === 'browser') label.append(' ', el('span', { className: 'tag', textContent: 'browser' }));
+      if (!s.available) label.append(' ', el('span', { className: 'tag', textContent: 'unavailable' }));
+      return label;
+    });
+    return el('div', { className: 'group' }, el('h3', { textContent: name }), el('div', { className: 'srcs' }, ...boxes));
+  }));
+  for (const key of ['keyword', 'location', 'limit', 'days']) if (prev[key] !== undefined) $(key).value = prev[key];
+  if (prev.remote !== undefined) $('remote').checked = prev.remote;
+  if (prev.details !== undefined) $('details').checked = prev.details;
+  countSources();
+}
+
+function chosen() { return [...document.querySelectorAll('#groups input:checked')].map((b) => b.value); }
+function countSources() { $('srcCount').textContent = chosen().length + ' of ' + sources.length + ' selected'; }
+function setAll(on) { document.querySelectorAll('#groups input:not(:disabled)').forEach((b) => (b.checked = on)); countSources(); }
+$('all').onclick = () => setAll(true);
+$('none').onclick = () => setAll(false);
+
+$('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('formError').textContent = '';
+  const picked = chosen();
+  if (!picked.length) { $('formError').textContent = 'Pick at least one site.'; $('sourcesBox').open = true; return; }
+  const body = {
+    keyword: $('keyword').value.trim(), location: $('location').value.trim(),
+    limit: +$('limit').value, days: +$('days').value,
+    include_remote: $('remote').checked, details: $('details').checked, sources: picked,
+  };
+  localStorage.setItem('jobscraper', JSON.stringify({ ...body, remote: body.include_remote }));
+  try {
+    const data = await api('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    runId = data.id; jobs = [];
+    $('list').replaceChildren(); $('results').hidden = false; $('status').style.display = 'block';
+    $('go').disabled = true; $('stop').hidden = false; $('stop').disabled = false;
+    render(); poll();
+  } catch (e) { $('formError').textContent = e.message; }
+});
+
+$('stop').onclick = async () => { $('stop').disabled = true; try { await api(`/api/search/${runId}/stop`, { method: 'POST' }); } catch (e) {} };
+
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const data = await api(`/api/search/${runId}?since=${jobs.length}`);
+    jobs.push(...data.jobs);
+    if (data.jobs.length) render();
+    const running = data.reports.filter((r) => r.status === 'running').map((r) => r.label);
+    const line = $('statusLine');
+    line.replaceChildren();
+    if (data.finished) {
+      line.textContent = `Finished in ${data.seconds}s. ${data.total} jobs found.`;
+    } else {
+      line.append(el('span', { className: 'spinner' }), `Searching… ${data.total} jobs so far (${Math.round(data.seconds)}s)` + (running.length ? ` · reading ${running.slice(0, 4).join(', ')}${running.length > 4 ? '…' : ''}` : ''));
+    }
+    $('chips').replaceChildren(...data.reports.map((r) => {
+      const count = r.status === 'done' || r.kept ? r.kept : r.status;
+      return el('span', { className: 'chip ' + r.status, title: r.message || r.status }, r.label + ' ', el('b', { textContent: String(count) }));
+    }));
+    if (data.finished) { $('go').disabled = false; $('stop').hidden = true; render(); return; }
+  } catch (e) {
+    $('statusLine').textContent = 'Lost contact with the search: ' + e.message;
+    $('go').disabled = false; $('stop').hidden = true; return;
+  }
+  timer = setTimeout(poll, 1200);
+}
+
+function visible() {
+  const text = $('filter').value.trim().toLowerCase();
+  const only = $('onlyContacts').checked;
+  return jobs.filter((j) => (!only || j.emails.length || j.phones.length) &&
+    (!text || [j.title, j.company, j.location, j.source, j.description].join(' ').toLowerCase().includes(text)));
+}
+
+function safeUrl(url) { return /^https?:\/\//i.test(url || '') ? url : '#'; }
+
+function jobNode(j) {
+  const title = el('h2', {}, el('a', { href: safeUrl(j.url), target: '_blank', rel: 'noopener noreferrer', textContent: j.title }));
+  const meta = el('div', { className: 'meta' });
+  for (const part of [j.company, j.location, j.remote ? 'Remote' : '', j.source, j.posted, j.salary, j.experience, j.job_type])
+    if (part) meta.append(el('span', { textContent: part }));
+  const node = el('article', { className: 'job' }, title, meta);
+  if (j.emails.length || j.phones.length) {
+    const box = el('div', { className: 'contacts' });
+    for (const e of j.emails) box.append(el('a', { className: 'contact', href: 'mailto:' + e, textContent: '✉ ' + e }));
+    for (const p of j.phones) box.append(el('a', { className: 'contact', href: 'tel:' + p.replace(/[^\d+]/g, ''), textContent: '☎ ' + p }));
+    node.append(box);
+  }
+  if (j.apply_url && j.apply_url !== j.url)
+    node.append(el('div', { className: 'meta' }, el('a', { href: safeUrl(j.apply_url), target: '_blank', rel: 'noopener noreferrer', textContent: 'Direct apply link' })));
+  if (j.description) {
+    const jd = el('details', {}, el('summary', { textContent: 'Job description' }));
+    jd.addEventListener('toggle', () => { if (jd.open && jd.children.length < 2) jd.append(el('div', { className: 'jd', textContent: j.description })); });
+    node.append(jd);
+  }
+  return node;
+}
+
+function render() {
+  const shown = visible();
+  const withContact = jobs.filter((j) => j.emails.length || j.phones.length).length;
+  $('count').textContent = `${shown.length}${shown.length !== jobs.length ? ' of ' + jobs.length : ''} jobs · ${withContact} with contact`;
+  const cap = 400;
+  $('list').replaceChildren(...shown.slice(0, cap).map(jobNode));
+  if (!shown.length) $('list').append(el('div', { className: 'empty', textContent: jobs.length ? 'Nothing matches the filter.' : 'No jobs yet.' }));
+  if (shown.length > cap) $('list').append(el('div', { className: 'empty', textContent: `Showing the first ${cap}. Download the file to see all ${shown.length}.` }));
+}
+$('filter').addEventListener('input', render);
+$('onlyContacts').addEventListener('change', render);
+document.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => {
+  if (runId) location.href = `/api/search/${runId}/export.${b.dataset.ext}?contacts_only=${$('onlyContacts').checked}`;
+}));
+
+loadSources().catch((e) => ($('formError').textContent = 'Could not load the site list: ' + e.message));
+</script>
+</body>
+</html>
