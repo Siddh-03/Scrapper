@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from . import experience
 from .contacts import extract_emails, extract_phones
 from .location import location_matches
 from .models import Job, Query
@@ -33,6 +34,7 @@ class SourceReport:
     seen: int = 0  # listings read
     kept: int = 0  # jobs that passed the location filter
     wrong_place: int = 0
+    wrong_exp: int = 0  # dropped because the experience asked for does not fit
     message: str = ""
     seconds: float = 0.0
 
@@ -104,6 +106,10 @@ def _finish_job(job: Job, source: Source) -> None:
     job.description = clean_text(job.description)
     job.posted = parse_posted(job.posted)
     text = job.description
+    if not job.experience:  # show what the description asks for
+        asked = experience.from_description(text)
+        if asked:
+            job.experience = experience.label(asked)
     job.emails = list(dict.fromkeys([*(e.lower() for e in job.emails), *extract_emails(text)]))
     job.phones = list(dict.fromkeys([*job.phones, *extract_phones(text)]))
 
@@ -126,10 +132,17 @@ def run_source(source: Source, run: SearchRun, browser=None) -> None:
             job.posted = parse_posted(job.posted)
             if source.remote_only:
                 job.remote = True
+            if source.freelance and not job.job_type:
+                job.job_type = "Freelance"
+            # A remote freelance project can be done from anywhere, so the
+            # location rule is not applied to it.
+            anywhere = source.freelance and job.remote
             if _too_old(job, q.days):
                 pass
-            elif not location_matches(job, q):
+            elif not anywhere and not location_matches(job, q):
                 report.wrong_place += 1
+            elif not experience.fits(job, q.experience, use_description=bool(job.description)):
+                report.wrong_exp += 1
             else:
                 if q.details and len(job.description) < 200:
                     try:
@@ -139,7 +152,9 @@ def run_source(source: Source, run: SearchRun, browser=None) -> None:
                     except Exception as e:  # one bad post must not end the source
                         ctx.log(f"details failed for one job: {type(e).__name__}: {e}")
                 _finish_job(job, source)
-                if run.add_job(job):
+                if not experience.fits(job, q.experience):  # again, now with the full description
+                    report.wrong_exp += 1
+                elif run.add_job(job):
                     report.kept += 1
             if report.kept >= q.limit or report.seen >= max_seen:
                 break
@@ -156,8 +171,13 @@ def run_source(source: Source, run: SearchRun, browser=None) -> None:
             run.add_log(f"[{source.label}] {traceback.format_exc(limit=3)}")
     finally:
         report.seconds = round(time.time() - t0, 1)
-        if report.status == "done" and not report.message and report.wrong_place:
-            report.message = f"{report.wrong_place} skipped: not in {q.city}"
+        if report.status == "done" and not report.message:
+            notes = []
+            if report.wrong_place:
+                notes.append(f"{report.wrong_place} skipped: not in {q.city}")
+            if report.wrong_exp:
+                notes.append(f"{report.wrong_exp} skipped: experience does not fit")
+            report.message = "; ".join(notes)
         run.add_log(
             f"[{source.label}] {report.status}: kept {report.kept} of {report.seen} read"
             + (f" - {report.message}" if report.message else "")
@@ -212,6 +232,9 @@ def start_search(
         ok, why = source.available()
         if not ok:
             report.status, report.message = "skipped", why
+        elif source.freelance and not query.freelance:
+            report.status = "skipped"
+            report.message = "freelance platform; tick 'include freelance projects' to use it"
         elif source.remote_only and not query.include_remote and query.city:
             report.status = "skipped"
             report.message = "remote-only board; tick 'include remote jobs' to use it"

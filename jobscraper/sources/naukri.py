@@ -41,6 +41,8 @@ class Naukri(Source):
             params["l"] = q.city
         if q.days:
             params["jobAge"] = q.days
+        if q.experience is not None:
+            params["experience"] = int(q.experience)  # Naukri's own experience filter
         return f"{BASE}/{path}?{urlencode(params)}"
 
     def search(self, q: Query, ctx: Context):

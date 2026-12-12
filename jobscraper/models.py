@@ -13,6 +13,8 @@ class Query:
     days: int = 0  # only jobs posted in the last N days; 0 = any age
     include_remote: bool = False  # also keep remote jobs open to the location
     details: bool = True  # open each job to read the full description
+    experience: float | None = None  # your years of experience; None = don't filter
+    freelance: bool = False  # also search the freelance-project platforms
 
     @property
     def city(self) -> str:

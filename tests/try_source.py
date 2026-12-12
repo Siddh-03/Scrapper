@@ -1,4 +1,7 @@
-"""Try one source by hand:  python tests/try_source.py shine "qa engineer" "Bangalore" [limit]"""
+"""Try one source by hand:  python tests/try_source.py shine "qa engineer" "Bangalore" [limit]
+
+Add --remote, --freelance or --exp=3 to turn those options on.
+"""
 
 import sys
 from pathlib import Path
@@ -12,8 +15,14 @@ from jobscraper.models import Query  # noqa: E402
 name, keyword = sys.argv[1], sys.argv[2]
 location = sys.argv[3] if len(sys.argv) > 3 else ""
 limit = int(sys.argv[4]) if len(sys.argv) > 4 else 5
-remote = "--remote" in sys.argv
-run = search(Query(keyword, location, limit=limit, include_remote=remote), [name], on_log=print)
+flags = [a for a in sys.argv[1:] if a.startswith("--")]
+sys.argv = [a for a in sys.argv if not a.startswith("--")]
+location = sys.argv[3] if len(sys.argv) > 3 else ""
+limit = int(sys.argv[4]) if len(sys.argv) > 4 else 5
+years = next((float(f.split("=")[1]) for f in flags if f.startswith("--exp=")), None)
+query = Query(keyword, location, limit=limit, include_remote="--remote" in flags,
+              freelance="--freelance" in flags, experience=years)
+run = search(query, [name], on_log=print)
 for job in run.jobs:
     print("-" * 70)
     print(job.title, "|", job.company, "|", job.location, "| remote" if job.remote else "")

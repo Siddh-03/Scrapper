@@ -117,6 +117,7 @@ class Source:
     coverage = "Global"  # "India", "Global", "Remote", "USA", "UK", "Australia"...
     kind = "http"  # "http" = plain requests, "browser" = needs Playwright
     remote_only = False  # the board lists only remote jobs
+    freelance = False  # a freelance-project platform; used only when the user asks for freelance
     needs_key = ""  # name of the environment variable holding an API key, if any
     delay = 0.4  # seconds between requests to the site
     note = ""  # one line shown in the UI, e.g. a known limit

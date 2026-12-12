@@ -50,6 +50,8 @@ class SearchRequest(BaseModel):
     days: int = Field(default=0, ge=0, le=365)
     include_remote: bool = False
     details: bool = True
+    experience: float | None = Field(default=None, ge=0, le=60)
+    freelance: bool = False
     sources: list[str] = []
 
 
@@ -87,7 +89,7 @@ def sources():
             ok, why = False, problem
         out.append({
             "name": s.name, "label": s.label, "home": s.home, "coverage": s.coverage,
-            "kind": s.kind, "remote_only": s.remote_only, "note": s.note,
+            "kind": s.kind, "remote_only": s.remote_only, "freelance": s.freelance, "note": s.note,
             "available": ok, "reason": why,
         })
     return {"sources": out, "version": __version__, "max_limit": MAX_LIMIT}
@@ -106,7 +108,8 @@ def new_search(body: SearchRequest):
         registry = all_sources()
         names = [n for n in body.sources if n in registry] or list(registry)
         query = Query(keyword, body.location.strip(), limit=min(body.limit, MAX_LIMIT), days=body.days,
-                      include_remote=body.include_remote, details=body.details)
+                      include_remote=body.include_remote, details=body.details,
+                      experience=body.experience, freelance=body.freelance)
         run = start_search(query, names)
         run_id = uuid.uuid4().hex[:12]
         _runs[run_id] = run

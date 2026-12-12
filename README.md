@@ -1,6 +1,6 @@
 # Job Scraper
 
-Search 29 job sites at once for a job title, keep only the jobs in the location you type, and get for each one: the link to the post, the full job description, and the contact email / phone number when the post contains one.
+Search 29 job sites and 4 freelance platforms at once for a job title, keep only the jobs in the location you type, and get for each one: the link to the post, the full job description, and the contact email / phone number when the post contains one.
 
 No AI is involved. It is plain Python that reads the job sites directly. Use it in the browser on your own PC, from the command line, or host it and share the link with friends.
 
@@ -29,9 +29,11 @@ python -m jobscraper serve
 
 1. Type a job title or skill, for example `QA engineer`.
 2. Type the location, city first: `Ahmedabad, India`. Leave it empty to search everywhere.
-3. Pick how many jobs you want per site and how recent they should be.
-4. Press **Search**. Results appear as each site answers. Open "Job description" on any job to read the JD.
-5. Download everything as **Excel, CSV or JSON**. Tick "Only with email or phone" first if you want just the jobs that have contact details.
+3. Optional: type your years of experience to hide jobs that ask for more (or cap below it). Leave it empty and nothing is filtered.
+4. Optional: tick **Include freelance projects** to add projects from the freelance platforms.
+5. Pick how many jobs you want per site and how recent they should be.
+6. Press **Search**. Results appear as each site answers. Open "Job description" on any job to read the JD.
+7. Download everything as **Excel, CSV or JSON**. Tick "Only with email or phone" first if you want just the jobs that have contact details.
 
 ### Command line
 
@@ -40,10 +42,11 @@ python -m jobscraper serve
 python -m jobscraper search "qa engineer" -l "Ahmedabad, India" -n 25 -o jobs.xlsx
 python -m jobscraper search "python developer" -l "Pune, India" --days 7 --remote -o pune.csv
 python -m jobscraper search "accountant" -l "London, UK" -s reed,linkedin,talent
+python -m jobscraper search "python developer" -l "Pune, India" --experience 3 --freelance
 python -m jobscraper list          # every site and whether it is usable
 ```
 
-Options: `-n` jobs per site, `-d/--days` posted within N days, `-r/--remote` include remote jobs, `-s` choose sites, `--no-browser` skip the Chrome-based sites, `--no-details` faster run without full descriptions.
+Options: `-n` jobs per site, `-d/--days` posted within N days, `-r/--remote` include remote jobs, `-e/--experience` your years of experience, `-f/--freelance` include freelance projects, `-s` choose sites, `--no-browser` skip the Chrome-based sites, `--no-details` faster run without full descriptions.
 
 ## Sites covered
 
@@ -56,10 +59,11 @@ Options: `-n` jobs per site, `-d/--days` posted within N days, `-r/--remote` inc
 | Australia / NZ | SEEK |
 | Europe | Arbeitnow |
 | Remote only | Remotive, Remote OK, We Work Remotely, Jobicy, Himalayas, Working Nomads, Jobspresso |
+| Freelance projects | Freelancer.com, Truelancer, Workana, PeoplePerHour |
 
 \* These three refuse plain requests, so the tool opens your Chrome (or Edge) in the background, parked off-screen, and reads the public search pages the way a visitor would. They are slower (a few seconds per site) and you may see a Chrome icon in the taskbar while they run.
 
-**Not covered: Indeed, Glassdoor, Instahyre, Careerjet.** They put a Cloudflare / captcha check in front of every visit, including from a real browser. The tool does not try to break those checks. Many of the same posts show up through LinkedIn, Adzuna and Talent.com.
+**Not covered: Indeed, Glassdoor, Instahyre, Careerjet, Upwork, Guru.** They put a Cloudflare / captcha check in front of every visit, including from a real browser. The tool does not try to break those checks. Many of the same posts show up through LinkedIn, Adzuna and Talent.com.
 
 Other things worth knowing:
 
@@ -71,8 +75,21 @@ Other things worth knowing:
 
 - Every job has to name the city you typed in its own location. `Bangalore` also matches `Bengaluru`, `Mumbai` matches `Bombay`, `Gurgaon` matches `Gurugram`, and so on. A job listed for several cities passes if yours is one of them.
 - A job with no location is dropped.
+- Freelance platforms are skipped unless you tick **Include freelance projects**.
 - Remote-only boards are skipped unless you tick **Include remote jobs**. With it ticked, a remote job is kept only if it is open worldwide or to your country or region (for Ahmedabad: "India", "Asia", "APAC"). "USA only" is dropped. A remote post that states no restriction at all is kept.
 - The status line under the search shows, per site, how many posts were skipped for being in the wrong place.
+
+## Experience filter (optional)
+
+Type your years of experience and a job is dropped only when it clearly does not fit: it asks for more than you have, or its range ends below it. "2-7 Yrs" fits someone with 3 years, and does not fit 1 or 8.
+
+- The number comes from the site's experience field when there is one, otherwise from the first requirement written in the description ("3+ years of experience", "minimum 5 years").
+- A job that states no experience is always kept.
+- Naukri and Foundit also get your number in their own search, so they return more matching jobs. On other sites the tool reads up to six times the number you asked for to find enough that fit, which makes filtered searches slower.
+
+## Freelance projects (optional)
+
+Tick **Include freelance projects** and the four freelance platforms are searched as well. These are remote projects you bid on, so the location rule is not applied to them; the "salary" column shows the client's budget (fixed price or per hour) and the job type says "Freelance". To see only freelance work, open "Sites to search", press Clear and tick just the Freelance group.
 
 ## Contact details
 
@@ -87,7 +104,7 @@ Emails and phone numbers are pulled from the text of the job post (and from recr
 python -m jobscraper serve --host 0.0.0.0
 ```
 
-**Over the internet from your PC.** Run the command above with a password and put a tunnel in front (for example `cloudflared tunnel --url http://localhost:8000` or ngrok). Your PC has to stay on. This keeps all 29 sites working because requests still come from your home connection.
+**Over the internet from your PC.** Run the command above with a password and put a tunnel in front (for example `cloudflared tunnel --url http://localhost:8000` or ngrok). Your PC has to stay on. This keeps every site working because requests still come from your home connection.
 
 **Hosted.** The `Dockerfile` builds the whole app, including Chromium:
 
@@ -125,6 +142,7 @@ jobscraper/
   engine.py      runs the sites in parallel, filters, removes duplicates
   location.py    the strict location rule
   contacts.py    email / phone extraction
+  experience.py  the optional experience filter
   export.py      Excel, CSV, JSON
   browser.py     Playwright wrapper for the Chrome-based sites
   sources/       one file per job site

@@ -5,11 +5,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from jobscraper import engine, experience  # noqa: E402
 from jobscraper.contacts import extract_emails, extract_phones  # noqa: E402
 from jobscraper.export import to_csv, to_json, to_xlsx  # noqa: E402
 from jobscraper.location import location_matches  # noqa: E402
 from jobscraper.models import Job, Query  # noqa: E402
-from jobscraper.sources import all_sources  # noqa: E402
+from jobscraper.sources import Source, all_sources  # noqa: E402
 from jobscraper.textutil import html_to_text, keyword_matches, parse_posted  # noqa: E402
 
 
@@ -73,6 +74,69 @@ def test_sources_load():
     assert len(sources) >= 10
     for s in sources.values():
         assert s.name and s.label and s.kind in ("http", "browser")
+
+
+def test_experience_labels():
+    assert experience.parse_range("2-7 Yrs") == (2, 7)
+    assert experience.parse_range("1 to 3 Yrs") == (1, 3)
+    assert experience.parse_range("5+ years") == (5, None)
+    assert experience.parse_range("Fresher") == (0, 1)
+    assert experience.parse_range("Upto 2 years") == (0, 2)
+    assert experience.parse_range("Mid-Senior level") is None
+    assert experience.parse_range("") is None
+
+
+def test_experience_from_description():
+    read = experience.from_description
+    assert read("We need 3+ years of experience in Python.") == (3, None)
+    assert read("Founded 20 years ago. Requires 2-4 years of relevant experience.") == (2, 4)
+    assert read("With over 25 years of experience serving clients, we want at least 2 years.") == (2, None)
+    assert read("Great team, 2 weeks of leave") is None
+
+
+def test_experience_is_optional_and_lenient():
+    job = Job(experience="2-7 Yrs")
+    assert experience.fits(job, None)  # not set -> nothing is filtered
+    assert experience.fits(job, 3)
+    assert not experience.fits(job, 1)
+    assert not experience.fits(job, 8)
+    assert experience.fits(Job(), 3)  # the post says nothing -> kept
+    assert not experience.fits(Job(description="Needs 5+ years of experience"), 3)
+
+
+class _FakeGigs(Source):
+    name, label, freelance = "fakegigs", "Fake gigs", True
+
+    def search(self, q, ctx):
+        yield Job(title="Remote gig", url="https://example.org/a", remote=True, location="Remote",
+                  description="Needs 6+ years of experience")
+        yield Job(title="Remote gig two", url="https://example.org/b", remote=True, location="Remote")
+        yield Job(title="On-site gig", url="https://example.org/c", remote=False, location="Leeds, UK")
+
+
+def _run(query):
+    source = _FakeGigs()
+    run = engine.SearchRun(query=query)
+    run.reports[source.name] = engine.SourceReport(source.name, source.label)
+    engine.run_source(source, run)
+    return [j.title for j in run.jobs], run.reports[source.name]
+
+
+def test_freelance_projects_skip_the_location_rule_only_when_remote():
+    titles, _ = _run(Query("x", "Ahmedabad, India", freelance=True, details=False))
+    assert titles == ["Remote gig", "Remote gig two"]
+
+
+def test_experience_filter_in_engine():
+    titles, report = _run(Query("x", "Ahmedabad, India", freelance=True, details=False, experience=2))
+    assert titles == ["Remote gig two"] and report.wrong_exp == 1
+
+
+def test_freelance_sources_need_the_switch():
+    names = [s.name for s in all_sources().values() if s.freelance]
+    assert len(names) >= 3
+    run = engine.search(Query("x", "Ahmedabad"), names)
+    assert all(r.status == "skipped" for r in run.reports.values()) and not run.jobs
 
 
 if __name__ == "__main__":  # works without pytest:  python tests/test_core.py

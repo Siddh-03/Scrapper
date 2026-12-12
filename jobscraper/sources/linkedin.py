@@ -48,6 +48,11 @@ class LinkedIn(Source):
             if first:
                 resp = page.goto(url, wait_until="domcontentloaded")
                 status, html = (resp.status if resp else 0), page.content()
+                if status == 429:  # LinkedIn's rate limit often clears after a short pause
+                    ctx.log("rate limited, waiting 8s and trying once more")
+                    page.wait_for_timeout(8000)
+                    resp = page.goto(url, wait_until="domcontentloaded")
+                    status, html = (resp.status if resp else 0), page.content()
                 first = False
             else:
                 page.wait_for_timeout(int(self.delay * 1000))

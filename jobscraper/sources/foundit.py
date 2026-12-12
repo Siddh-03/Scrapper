@@ -44,6 +44,9 @@ class Foundit(Source):
             params["locations"] = q.city
         if q.days:
             params["jobFreshness"] = q.days
+        if q.experience is not None:
+            years = int(q.experience)
+            params["experienceRanges"] = f"{years}~{years}"  # Foundit's own experience filter
         bucket = ctx.browser.capture(page, "/middleware/jobsearch")
         resp = page.goto(f"{BASE}/srp/results?{urlencode(params)}", wait_until="domcontentloaded")
         if resp and resp.status in (401, 403, 429):

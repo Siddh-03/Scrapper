@@ -3,6 +3,7 @@
   python -m jobscraper serve                      start the web app
   python -m jobscraper list                       show every source
   python -m jobscraper search "qa engineer" -l "Ahmedabad, India" -o jobs.xlsx
+  python -m jobscraper search "python developer" -l "Pune, India" --experience 3 --freelance
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     find.add_argument("-n", "--limit", type=int, default=25, help="jobs per source (default 25)")
     find.add_argument("-d", "--days", type=int, default=0, help="only jobs posted in the last N days")
     find.add_argument("-r", "--remote", action="store_true", help="also include remote jobs open to the location")
+    find.add_argument("-e", "--experience", type=float, default=None,
+                      help="your years of experience; drops jobs that ask for more or cap below it (optional)")
+    find.add_argument("-f", "--freelance", action="store_true", help="also search the freelance-project platforms")
     find.add_argument("-s", "--sources", default="", help="comma-separated source names (default: all)")
     find.add_argument("--no-browser", action="store_true", help="skip the sources that need a browser")
     find.add_argument("--no-details", action="store_true", help="faster: do not open each job for the full description")
@@ -73,7 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_browser:
         names = [n for n in names if all_sources()[n].kind != "browser"]
     query = Query(args.keyword, args.location, limit=args.limit, days=args.days,
-                  include_remote=args.remote, details=not args.no_details)
+                  include_remote=args.remote, details=not args.no_details,
+                  experience=args.experience, freelance=args.freelance)
     run = search(query, names, on_log=None if args.quiet else print)
     jobs = run.jobs
     with_contact = sum(1 for j in jobs if j.emails or j.phones)
