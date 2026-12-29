@@ -34,11 +34,19 @@ def main(argv: list[str] | None = None) -> int:
     find.add_argument("keyword", help='job title or skill, e.g. "qa engineer"')
     find.add_argument("-l", "--location", default="", help='city, optionally with region: "Ahmedabad, India"')
     find.add_argument("-n", "--limit", type=int, default=25, help="jobs per source (default 25)")
-    find.add_argument("-d", "--days", type=int, default=0, help="only jobs posted in the last N days")
+    find.add_argument("-d", "--days", type=int, default=0, help="posted within N days (UTC calendar days for date-only listings)")
     find.add_argument("-r", "--remote", action="store_true", help="also include remote jobs open to the location")
     find.add_argument("-e", "--experience", type=float, default=None,
                       help="your years of experience; drops jobs that ask for more or cap below it (optional)")
     find.add_argument("-f", "--freelance", action="store_true", help="also search the freelance-project platforms")
+    from .filters import EMPLOYMENT, MODES
+
+    find.add_argument("--employment", action="append", choices=EMPLOYMENT, default=[],
+                      help="keep only matching employment types (repeat to select several)")
+    find.add_argument("--work-mode", action="append", choices=MODES, default=[],
+                      help="keep only matching work modes (repeat to select several)")
+    find.add_argument("--discover-contacts", action="store_true", help="check employer websites for hiring emails")
+    find.add_argument("--site-search", action="store_true", help="skip smart query expansion and local keyword checks")
     find.add_argument("-s", "--sources", default="", help="comma-separated source names (default: all)")
     find.add_argument("--no-browser", action="store_true", help="skip the sources that need a browser")
     find.add_argument("--no-details", action="store_true", help="faster: do not open each job for the full description")
@@ -76,11 +84,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.no_browser:
         names = [n for n in names if all_sources()[n].kind != "browser"]
-    query = Query(args.keyword, args.location, limit=args.limit, days=args.days,
-                  include_remote=args.remote, details=not args.no_details,
-                  experience=args.experience, freelance=args.freelance)
+    try:
+        query = Query(args.keyword, args.location, limit=args.limit, days=args.days,
+                      include_remote=args.remote, details=not args.no_details,
+                      experience=args.experience, freelance=args.freelance,
+                      employment=tuple(args.employment), work_modes=tuple(args.work_mode),
+                      smart=not args.site_search, discover_contacts=args.discover_contacts)
+    except ValueError as exc:
+        parser.error(str(exc))
     run = search(query, names, on_log=None if args.quiet else print)
-    jobs = run.jobs
+    jobs = sorted(run.jobs, key=lambda j: -j.relevance)
     with_contact = sum(1 for j in jobs if j.emails or j.phones)
     print()
     for r in run.reports.values():

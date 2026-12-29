@@ -10,7 +10,7 @@ import re
 from bs4 import BeautifulSoup
 
 from ..models import Job
-from ..textutil import html_to_text, one_line, parse_posted
+from ..textutil import html_to_text, one_line
 
 _TYPES = {
     "FULL_TIME": "Full time", "PART_TIME": "Part time", "CONTRACTOR": "Contract", "CONTRACT": "Contract",
@@ -112,7 +112,7 @@ def apply_posting(job: Job, posting: dict | None) -> bool:
     if len(text) > len(job.description):
         job.description = text
     if not job.posted and posting.get("datePosted"):
-        job.posted = parse_posted(posting["datePosted"])
+        job.posted = posting["datePosted"]
     if not job.job_type:
         kind = posting.get("employmentType")
         kinds = kind if isinstance(kind, list) else re.split(r"[,/]", str(kind or ""))
@@ -120,10 +120,22 @@ def apply_posting(job: Job, posting: dict | None) -> bool:
         job.job_type = ", ".join(dict.fromkeys(l for l in labels if l))
     if not job.salary:
         job.salary = posting_salary(posting)
-    if not job.company:
-        org = posting.get("hiringOrganization")
-        if isinstance(org, dict):
-            job.company = one_line(org.get("name"))
+    place, country = posting_location(posting)
+    job.location = job.location or place
+    job.country = job.country or country
+    org = posting.get("hiringOrganization")
+    if isinstance(org, dict):
+        job.company_url = job.company_url or one_line(org.get("sameAs") or org.get("url"))
+    if not job.company and isinstance(org, dict):
+        job.company = one_line(org.get("name"))
     if str(posting.get("jobLocationType", "")).upper() == "TELECOMMUTE":
         job.remote = True
+        allowed = posting.get("applicantLocationRequirements")
+        if isinstance(allowed, dict):
+            allowed = [allowed]
+        if isinstance(allowed, list):
+            areas = [one_line(x.get("name")) for x in allowed if isinstance(x, dict) and x.get("name")]
+            if areas:
+                job.location = ", ".join(areas)
+                job.country = ""
     return bool(text)

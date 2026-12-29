@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import re
 
+import tldextract
+
+# Use the bundled list without any network lookups.
+domain_parts = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
+
 _EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}")
 # "name [at] company [dot] com" style
 _EMAIL_OBFUSCATED = re.compile(
@@ -42,6 +47,11 @@ def extract_emails(text: str | None) -> list[str]:
     for email in found:
         email = email.strip(".").lower()
         user, _, host = email.partition("@")
+        parts = domain_parts(host)
+        if not parts.domain or not parts.suffix or ".." in user or user.endswith("."):
+            continue
+        if any(part.startswith("-") or part.endswith("-") or len(part) > 63 for part in host.split(".")):
+            continue
         if host.rsplit(".", 1)[-1] in _BAD_EMAIL_TLD:
             continue
         if any(b in host for b in _BAD_EMAIL_HOST) or any(user.startswith(b) for b in _BAD_EMAIL_USER):

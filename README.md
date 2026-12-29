@@ -1,6 +1,6 @@
 # Job Scraper
 
-Search 29 job sites and 4 freelance platforms at once for a job title, keep only the jobs in the location you type, and get for each one: the link to the post, the full job description, and the contact email / phone number when the post contains one.
+Search 39 sources, filter by role, location, employment type, work mode, experience and posting date, then export jobs and published contacts.
 
 No AI is involved. It is plain Python that reads the job sites directly. Use it in the browser on your own PC, from the command line, or host it and share the link with friends.
 
@@ -30,7 +30,7 @@ python -m jobscraper serve
 1. Type a job title or skill, for example `QA engineer`.
 2. Type the location, city first: `Ahmedabad, India`. Leave it empty to search everywhere.
 3. Optional: type your years of experience to hide jobs that ask for more (or cap below it). Leave it empty and nothing is filtered.
-4. Optional: tick **Include freelance projects** to add projects from the freelance platforms.
+4. Choose employment types and work modes. Leave both empty to see all kinds of roles.
 5. Pick how many jobs you want per site and how recent they should be.
 6. Press **Search**. Results appear as each site answers. Open "Job description" on any job to read the JD.
 7. Download everything as **Excel, CSV or JSON**. Tick "Only with email or phone" first if you want just the jobs that have contact details.
@@ -48,6 +48,36 @@ python -m jobscraper list          # every site and whether it is usable
 
 Options: `-n` jobs per site, `-d/--days` posted within N days, `-r/--remote` include remote jobs, `-e/--experience` your years of experience, `-f/--freelance` include freelance projects, `-s` choose sites, `--no-browser` skip the Chrome-based sites, `--no-details` faster run without full descriptions.
 
+### Search examples
+
+Install the updated dependencies with `python -m pip install -r requirements.txt`. The UI and CLI use the same filters.
+
+```bash
+python -m jobscraper search "content writer" -l "Surat, India" --employment freelance --work-mode remote --discover-contacts -o writing.csv
+python -m jobscraper search "(React OR Next.js) AND developer NOT senior" --employment full-time --employment contract --work-mode hybrid --work-mode remote -e 2 -d 7
+python -m jobscraper search "accountant" --employment internship --work-mode on-site -o internship.json
+```
+
+- Select any number of employment types (full-time, part-time, contract, temporary, freelance, internship, apprenticeship, volunteer) and work modes (remote, hybrid, on-site, flexible). Match any value within each selected group and require both groups when both are set. Unknown values pass only when their group is unrestricted. A full-time label excludes the post unless full-time is selected or employment is unrestricted. Classification uses structured fields, titles and description clues. Check the original posting for conflicts.
+- Smart search supports whole terms, common aliases, quoted phrases, parentheses, implicit AND, and uppercase NOT, AND, OR in that order of precedence. Up to eight positive alternatives are sent as simple searches where supported. The engine checks the expression locally, including the description. Exact titles and title matches rank first among the collected results. Limits apply per source. Turn smart search off with `--site-search` to rely on each adapter's own matching rules.
+- Date filters exclude undated and invalid dates. Where timestamps are available, one day means the last 24 hours. Date-only posts use UTC calendar days including today. A single duration like "6 months" is a minimum. A stated range can cap experience.
+- The engine reads detail pages before filtering when enabled. Choose `--no-details` for speed at the cost of missing fields. A blocked detail fetch stops further detail attempts on that site for this run. The status `empty` means no candidates reached the engine, which can mean no matches or a changed page. Hover over status chips for details.
+- The web API accepts arrays `employment` and `work_modes` using the CLI values, and booleans `smart` (default true) and `discover_contacts` (default false). See `POST /api/search`. Duplicate links are removed within the current run. Separate listing IDs survive even when titles, companies and locations match.
+
+### Configure employer feeds
+
+These public feeds are scoped to individual employers. Set a comma-separated list of board IDs before starting the app to replace the defaults for a provider. Use the exact employer identifier from the hosted careers page. No API key is needed for these feeds.
+
+| Variable | Default boards |
+|---|---|
+| `GREENHOUSE_BOARDS` | `razorpaysoftwareprivatelimited,stripe` |
+| `LEVER_BOARDS` | `zoox` |
+| `ASHBY_BOARDS` | `notion,ramp` |
+| `SMARTRECRUITERS_BOARDS` | `BoschGroup,AccorHotel` |
+| `WORKABLE_BOARDS` | `epignosis` |
+
+For example, set `ASHBY_BOARDS=notion,ramp,openai` in the server environment. The per-source limit is shared by all boards on a provider. ProBlogger uses the current public writing jobs page. Existing users with a saved source selection can enable the new sites under **Sites to search**.
+
 ## Sites covered
 
 | Covers | Sites |
@@ -59,11 +89,13 @@ Options: `-n` jobs per site, `-d/--days` posted within N days, `-r/--remote` inc
 | Australia / NZ | SEEK |
 | Europe | Arbeitnow |
 | Remote only | Remotive, Remote OK, We Work Remotely, Jobicy, Himalayas, Working Nomads, Jobspresso |
+| Employer boards | Greenhouse, Lever, Ashby, SmartRecruiters, Workable |
+| Writing | ProBlogger |
 | Freelance projects | Freelancer.com, Truelancer, Workana, PeoplePerHour |
 
 \* These three refuse plain requests, so the tool opens your Chrome (or Edge) in the background, parked off-screen, and reads the public search pages the way a visitor would. They are slower (a few seconds per site) and you may see a Chrome icon in the taskbar while they run.
 
-**Not covered: Indeed, Glassdoor, Instahyre, Careerjet, Upwork, Guru.** They put a Cloudflare / captcha check in front of every visit, including from a real browser. The tool does not try to break those checks. Many of the same posts show up through LinkedIn, Adzuna and Talent.com.
+There are no built-in MCP integrations. Use authorized connections for providers that require sign-in or restrict automated collection. If a provider blocks a request, use an approved feed or open the original listing manually.
 
 Other things worth knowing:
 
@@ -75,8 +107,8 @@ Other things worth knowing:
 
 - Every job has to name the city you typed in its own location. `Bangalore` also matches `Bengaluru`, `Mumbai` matches `Bombay`, `Gurgaon` matches `Gurugram`, and so on. A job listed for several cities passes if yours is one of them.
 - A job with no location is dropped.
-- Freelance platforms are skipped unless you tick **Include freelance projects**.
-- Remote-only boards are skipped unless you tick **Include remote jobs**. With it ticked, a remote job is kept only if it is open worldwide or to your country or region (for Ahmedabad: "India", "Asia", "APAC"). "USA only" is dropped. A remote post that states no restriction at all is kept.
+- Freelance platforms are skipped unless you tick **Also search freelance marketplaces** or select **Freelance**.
+- When a location is entered, remote-only boards require **Remote** or **Also search remote boards for this location**. With it ticked, a remote job is kept only if it is open worldwide or to your country or region (for Ahmedabad: "India", "Asia", "APAC"). "USA only" is dropped. A remote post that states no restriction at all is kept.
 - The status line under the search shows, per site, how many posts were skipped for being in the wrong place.
 
 ## Experience filter (optional)
@@ -87,13 +119,19 @@ Type your years of experience and a job is dropped only when it clearly does not
 - A job that states no experience is always kept.
 - Naukri and Foundit also get your number in their own search, so they return more matching jobs. On other sites the tool reads up to six times the number you asked for to find enough that fit, which makes filtered searches slower.
 
-## Freelance projects (optional)
+## Freelance projects
 
-Tick **Include freelance projects** and the four freelance platforms are searched as well. These are remote projects you bid on, so the location rule is not applied to them; the "salary" column shows the client's budget (fixed price or per hour) and the job type says "Freelance". To see only freelance work, open "Sites to search", press Clear and tick just the Freelance group.
+**Also search freelance marketplaces** adds project boards. **Freelance** under employment type also filters ordinary job boards for freelance posts. Remote projects may display the client's country. Only worker location restrictions should affect eligibility.
 
 ## Contact details
 
-Emails and phone numbers are pulled from the text of the job post (and from recruiter fields when a site publishes them). Most posts on the big boards do not include any, so expect contacts on roughly one job in ten; smaller Indian boards and Hacker News have them more often. Nothing is guessed or looked up elsewhere.
+Published fields and job descriptions are checked for emails and phone numbers. Email suffix validation uses an offline public suffix list. This does not establish deliverability. The scraper sends no applications.
+
+With **Find hiring emails on employer websites** or `--discover-contacts`, a matching job without an email triggers a lookup. The scraper considers published employer links, direct application links and company domains mentioned in the description. It matches brand and domain names, which can miss unrelated brand names or namesakes. Configure known exceptions with the server variable `JOB_COMPANY_SITES`, a JSON object mapping exact company names to HTTPS homepages.
+
+- The lookup reads robots.txt, the homepage and up to three same-host careers, jobs or contact pages. It stores only published hiring aliases matching the domain. Lookups are cached per search, with a maximum of 30 hosts. Private addresses, redirects, failed TLS and unavailable DNS are skipped. Direct outbound HTTPS and DNS are required.
+- If configured, `JOB_BRAVE_SEARCH_KEY` enables an optional Brave Search API fallback for missing websites. This sends up to 20 distinct employer names per search to the provider and may use billable quota. Leave it unset to disable third-party lookup. Keep keys in the server environment.
+- Review the **Email source** link before contacting a company. A general recruitment mailbox may not accept a particular application. Use the stated application procedure.
 
 ## Share it with friends
 
@@ -142,12 +180,15 @@ jobscraper/
   engine.py      runs the sites in parallel, filters, removes duplicates
   location.py    the strict location rule
   contacts.py    email / phone extraction
+  discovery.py   optional employer contact lookup
+  filters.py     employment and work-mode classification
+  keywords.py    Boolean search and aliases
   experience.py  the optional experience filter
   export.py      Excel, CSV, JSON
   browser.py     Playwright wrapper for the Chrome-based sites
-  sources/       one file per job site
+  sources/       source adapters
   web/           the web app (FastAPI + one HTML page)
-tests/           offline tests:  python tests/test_core.py
+tests/           offline tests:  python -m pip install pytest && python -m pytest -q
                  try one site:   python tests/try_source.py shine "qa engineer" "Pune" 5
 ```
 

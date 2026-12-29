@@ -11,7 +11,7 @@ _YRS = r"(?:years?|yrs?|yr)\b"
 _RANGE = re.compile(rf"{_NUM}\s*\+?\s*(?:-|–|—|to)\s*{_NUM}\s*\+?\s*{_YRS}", re.I)
 _PLUS = re.compile(rf"{_NUM}\s*(\+|plus|or more)?\s*{_YRS}", re.I)
 _UPTO = re.compile(rf"(?:up\s?to|upto|max(?:imum)?|less than|under)\s*{_NUM}\s*{_YRS}", re.I)
-_MONTHS = re.compile(r"(\d{1,2})\s*(?:-|–|to)?\s*(\d{1,2})?\s*months?\b", re.I)
+_MONTHS = re.compile(r"(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)?months?\b", re.I)
 _FRESHER = re.compile(r"\b(fresher|freshers|no experience|trainee|intern(ship)?)\b", re.I)
 
 # In a description the number must sit next to the word "experience" (or a
@@ -30,7 +30,7 @@ def parse_range(text: str | None) -> tuple[float, float | None] | None:
     """An experience label -> (min years, max years or None for "and above").
 
     "2-7 Yrs" -> (2, 7)   "5+ years" -> (5, None)   "Fresher" -> (0, 1)
-    "Upto 2 years" -> (0, 2)   "6 months" -> (0.5, 0.5)   "Mid-Senior level" -> None
+    "Upto 2 years" -> (0, 2)   "6 months" -> (0.5, None)   "Mid-Senior level" -> None
     """
     if not text:
         return None
@@ -48,8 +48,10 @@ def parse_range(text: str | None) -> tuple[float, float | None] | None:
     m = _MONTHS.search(text)
     if m:
         lo = int(m.group(1)) / 12
-        hi = int(m.group(2)) / 12 if m.group(2) else lo
-        return (round(lo, 1), round(max(lo, hi), 1))
+        if re.search(r"(?:up to|under|max(?:imum)?)\s*$", text[:m.start()], re.I):
+            return (0, lo)
+        hi = int(m.group(2)) / 12 if m.group(2) else None
+        return (lo, hi if hi is not None and hi >= lo else None)
     if _FRESHER.search(text):
         return (0.0, 1.0)
     return None
@@ -65,15 +67,23 @@ def from_description(text: str | None) -> tuple[float, float | None] | None:
             nums = [float(g) for g in m.groups() if g]
             if not nums or nums[0] > _JD_MAX_YEARS:
                 continue
+            if re.match(r"\s+(?:of\s+)?(?:job security|warranty|leave|benefits|service|commitment|education|study)\b", text[m.end():], re.I):
+                continue
             rng = (nums[0], nums[1]) if len(nums) > 1 and nums[1] >= nums[0] else (nums[0], None)
             if best is None or m.start() < best[0]:
                 best = (m.start(), rng)
             break
+    months = re.search(_MONTHS.pattern + r"(?:\s+of)?(?:\s+\w+){0,3}\s+experience\b", text, re.I)
+    if months and (not best or months.start() < best[0]):
+        return parse_range(months.group())
     return best[1] if best else None
 
 
 def label(rng: tuple[float, float | None]) -> str:
     lo, hi = rng
+    if any(n is not None and n * 10 != int(n * 10) for n in rng):
+        start = round(lo * 12)
+        return f"{start}+ months" if hi is None else f"{start}-{round(hi * 12)} months"
     f = lambda n: str(int(n)) if float(n).is_integer() else str(n)  # noqa: E731
     return f"{f(lo)}+ years" if hi is None else f"{f(lo)}-{f(hi)} years"
 

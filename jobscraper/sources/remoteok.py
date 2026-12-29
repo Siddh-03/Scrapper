@@ -53,6 +53,7 @@ class RemoteOK(Source):
                     company=item.get("company") or "",
                     location=item.get("location") or "",
                     url=item.get("url") or item.get("apply_url") or "",
+                    apply_url=item.get("apply_url") or "",
                     description=html_to_text(item.get("description")),
                     posted=item.get("date") or item.get("epoch") or "",
                     salary=salary_text(item.get("salary_min"), item.get("salary_max"), "USD", "year"),

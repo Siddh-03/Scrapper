@@ -54,7 +54,7 @@ class Freelancer(Source):
                 yield Job(
                     title=p.get("title", ""),
                     company="Client on Freelancer.com",
-                    location=f"Remote (client in {country})" if country else "Remote",
+                    location=country if p.get("local") else (f"Remote (client in {country})" if country else "Remote"),
                     url=f"https://www.freelancer.com/projects/{p.get('seo_url') or p.get('id')}",
                     description=text,
                     posted=p.get("time_submitted") or p.get("submitdate"),

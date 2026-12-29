@@ -52,7 +52,11 @@ class SearchRequest(BaseModel):
     details: bool = True
     experience: float | None = Field(default=None, ge=0, le=60)
     freelance: bool = False
-    sources: list[str] = []
+    employment: list[str] = Field(default_factory=list, max_length=8)
+    work_modes: list[str] = Field(default_factory=list, max_length=4)
+    discover_contacts: bool = False
+    smart: bool = True
+    sources: list[str] = Field(default_factory=list)
 
 
 def _prune() -> None:
@@ -106,10 +110,17 @@ def new_search(body: SearchRequest):
         if running >= MAX_RUNNING:
             raise HTTPException(429, "Too many searches are running right now. Try again in a minute.")
         registry = all_sources()
-        names = [n for n in body.sources if n in registry] or list(registry)
-        query = Query(keyword, body.location.strip(), limit=min(body.limit, MAX_LIMIT), days=body.days,
-                      include_remote=body.include_remote, details=body.details,
-                      experience=body.experience, freelance=body.freelance)
+        if set(body.sources) - registry.keys():
+            raise HTTPException(422, "Unknown site selected.")
+        names = body.sources or list(registry)
+        try:
+            query = Query(keyword, body.location.strip(), limit=min(body.limit, MAX_LIMIT), days=body.days,
+                          include_remote=body.include_remote, details=body.details,
+                          experience=body.experience, freelance=body.freelance,
+                          employment=tuple(body.employment), work_modes=tuple(body.work_modes),
+                          discover_contacts=body.discover_contacts, smart=body.smart)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         run = start_search(query, names)
         run_id = uuid.uuid4().hex[:12]
         _runs[run_id] = run
@@ -142,8 +153,9 @@ def export(run_id: str, ext: str, contacts_only: bool = False):
     if ext not in WRITERS:
         raise HTTPException(404, "Use xlsx, csv or json.")
     jobs = [j for j in run.jobs if not contacts_only or j.emails or j.phones]
+    jobs.sort(key=lambda j: -j.relevance)
     writer, mime = WRITERS[ext]
-    safe = "".join(c if c.isalnum() else "-" for c in f"{run.query.keyword}-{run.query.city}").strip("-").lower()
+    safe = "".join(c if c.isascii() and c.isalnum() else "-" for c in f"{run.query.keyword}-{run.query.city}").strip("-").lower()
     name = f"jobs-{safe or 'search'}.{ext}"
     return Response(writer(jobs), media_type=mime,
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

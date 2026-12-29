@@ -98,7 +98,13 @@ def location_matches(job: Job, query: Query) -> bool:
     city = query.city
     if not city:
         return True
-    where = norm(f"{job.location} {job.country}")
+    from .sources._countries import name_from_any
+
+    country = name_from_any(job.country)
+    where = norm(f"{job.location} {country}")
+    if job.remote and job.location.startswith("Remote (client in ") and not country:
+        # Client residence on a project board is not a worker restriction.
+        return True
     if _has(where, aliases(city)):
         return True
     if job.remote and query.include_remote:
@@ -108,7 +114,7 @@ def location_matches(job: Job, query: Query) -> bool:
             # country, or gives none at all (treated as open to anyone).
             if not job.country:
                 return True
-        if any(word in where for word in _ANYWHERE):
+        if _has(where, list(_ANYWHERE)):
             return True
         for part in query.region_parts:
             if _has(where, aliases(part)):

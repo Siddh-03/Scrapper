@@ -97,10 +97,23 @@ class PlacementIndia(Source):
             page += 1
 
     def enrich(self, job: Job, q: Query, ctx: Context) -> None:
-        # only reached when the listing summary was very short
+        from ._ld import apply_posting, find_posting
         r = ctx.get(job.url)
         if r.status_code != 200:
             return
+        page = BeautifulSoup(r.content, "lxml", from_encoding="utf-8")
+        apply_posting(job, find_posting(page))
+        fields = {}
+        for label in page.select(".jdl-body li .lbl"):
+            value = label.find_next_sibling(class_="val")
+            if value:
+                fields[label.get_text(strip=True).lower()] = value.get_text(" ", strip=True)
+        job.job_type = fields.get("type of job") or job.job_type
+        job.work_mode = fields.get("work location type") or job.work_mode
+        job.country = fields.get("job country") or job.country
+        description = page.select_one(".jdl-body .dyn_text_sec")
+        if description:
+            job.description = html_to_text(str(description)) or job.description
         m = re.search(r'"datePosted"\s*:\s*"(\d{4}-\d{2}-\d{2})', r.text)
-        if m:
+        if m and not job.posted:
             job.posted = m.group(1)

@@ -106,9 +106,8 @@ class Source:
     beyond passing it to the site's own search: the engine applies the strict
     rule to every job.
 
-    enrich() is optional: it is called only for jobs that passed the location
-    filter and still have no description, so put the per-job detail request
-    there. Return nothing; change the job in place.
+    Optional enrich() runs before final filters when details are enabled.
+    Return nothing and update the given job in place.
     """
 
     name = ""  # short id, lowercase, no spaces: "shine"
@@ -116,6 +115,7 @@ class Source:
     home = ""  # site address, for the UI
     coverage = "Global"  # "India", "Global", "Remote", "USA", "UK", "Australia"...
     kind = "http"  # "http" = plain requests, "browser" = needs Playwright
+    local_search = False  # reads the whole feed, with local keyword matching
     remote_only = False  # the board lists only remote jobs
     freelance = False  # a freelance-project platform; used only when the user asks for freelance
     needs_key = ""  # name of the environment variable holding an API key, if any
