@@ -58,6 +58,8 @@ class Himalayas(Source):
                     # No restriction listed means the job is open to any country.
                     location=places_text(places, q) if places else "Worldwide",
                     url=item.get("guid") or item.get("applicationLink") or "",
+                    apply_url=item.get("applicationLink") or "",
+                    company_url=item.get("companyWebsite") or "",
                     description=html_to_text(item.get("description") or item.get("excerpt")),
                     posted=item.get("pubDate") or "",
                     salary=salary_text(low, high, item.get("currency"), item.get("salaryPeriod"))

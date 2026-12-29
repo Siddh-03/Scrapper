@@ -30,6 +30,13 @@
   @media (max-width: 980px) { .grid { grid-template-columns: 1fr 1fr 1fr; } .grid .wide { grid-column: span 3; } }
   @media (max-width: 760px) { .grid { grid-template-columns: 1fr 1fr; } .grid .wide { grid-column: span 2; } }
   @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } .grid .wide { grid-column: span 1; } }
+  fieldset { border: 0; padding: 0; margin: 14px 0 8px; min-width: 0; }
+  legend { padding: 0; font-size: 13px; font-weight: 600; }
+  .choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .choices .check { border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; }
+  .choices .check:has(:checked) { border-color: var(--accent); background: var(--chip); }
+  .choices input { margin: 0; accent-color: var(--accent); }
+  .chip.empty { color: var(--warn); }
   .opt { font-weight: 400; color: var(--muted); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin-top: 12px; }
@@ -111,17 +118,26 @@
         </select>
       </div>
     </div>
+    <div class="hint">For dated listings without a time, freshness uses UTC calendar days. Undated posts are excluded when a date filter is active.</div>
+    <fieldset><legend>Employment type</legend><div class="choices" id="employment"></div></fieldset>
+    <fieldset><legend>Work mode</legend><div class="choices" id="work_modes"></div></fieldset>
+    <div class="hint">Leave a group empty for any. Select several to match any in that group. A selected group excludes unknowns.</div>
     <div class="row">
-      <label class="check"><input type="checkbox" id="remote"> Include remote jobs open to this location</label>
-      <label class="check"><input type="checkbox" id="freelance"> Include freelance projects</label>
+      <label class="check"><input type="checkbox" id="smart" checked> Smart keyword search</label>
+      <label class="check"><input type="checkbox" id="discover_contacts"> Find hiring emails on employer websites</label>
       <label class="check"><input type="checkbox" id="details" checked> Read the full job description (slower)</label>
+    </div>
+    <div class="hint">Try (React OR "Next.js") AND developer NOT senior. Use uppercase operators and quotes for phrases.</div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="remote"> Also search remote boards for this location</label>
+      <label class="check"><input type="checkbox" id="freelance"> Also search freelance marketplaces</label>
     </div>
     <details class="sources" id="sourcesBox">
       <summary>Sites to search <span class="tag" id="srcCount"></span></summary>
       <div class="row" style="margin-top:8px">
         <button type="button" class="small" id="all">Select all</button>
         <button type="button" class="small" id="none">Clear</button>
-        <span class="hint">"browser" sites open Chrome in the background and take longer. Remote and Freelance sites are used only when their box above is ticked.</span>
+        <span class="hint">"browser" sites open Chrome in the background and take longer. Selecting Remote or Freelance includes matching boards automatically if selected below.</span>
       </div>
       <div id="groups"></div>
     </details>
@@ -154,7 +170,7 @@
     <div id="list"></div>
   </section>
 
-  <footer>Runs on your own machine or server. No AI is used: results come straight from the job sites. Contact details are shown only when the post itself contains them.</footer>
+  <footer>Runs on your own machine or server. No AI is used: results come straight from the job sites. Hiring emails can also come from employer sites when enabled. Check the source before applying.</footer>
 </main>
 
 <script>
@@ -182,6 +198,17 @@ async function loadSources() {
   const data = await api('/api/sources');
   sources = data.sources;
   const prev = saved();
+  const filters = {
+    employment: ['full-time', 'part-time', 'freelance', 'contract', 'internship', 'temporary', 'apprenticeship', 'volunteer'],
+    work_modes: ['remote', 'hybrid', 'on-site', 'flexible']
+  };
+  for (const [id, values] of Object.entries(filters)) {
+    $(id).replaceChildren(...values.map(value => {
+      const box = el('input', { type: 'checkbox', value, checked: (prev[id] || []).includes(value) });
+      return el('label', { className: 'check' }, box, value[0].toUpperCase() + value.slice(1));
+    }));
+  }
+  for (const id of ['smart', 'discover_contacts']) if (prev[id] !== undefined) $(id).checked = prev[id];
   const groups = {};
   for (const s of sources) (groups[s.coverage] = groups[s.coverage] || []).push(s);
   const rank = (name) => ({ Global: 0, Remote: 2, Freelance: 3 }[name] ?? 1);
@@ -206,7 +233,7 @@ async function loadSources() {
   countSources();
 }
 
-function chosen() { return [...document.querySelectorAll('#groups input:checked')].map((b) => b.value); }
+function chosen(id = 'groups') { return [...$(id).querySelectorAll('input:checked')].map((b) => b.value); }
 function countSources() { $('srcCount').textContent = chosen().length + ' of ' + sources.length + ' selected'; }
 function setAll(on) { document.querySelectorAll('#groups input:not(:disabled)').forEach((b) => (b.checked = on)); countSources(); }
 $('all').onclick = () => setAll(true);
@@ -223,6 +250,8 @@ $('form').addEventListener('submit', async (event) => {
     include_remote: $('remote').checked, details: $('details').checked, sources: picked,
     experience: $('experience').value === '' ? null : +$('experience').value,
     freelance: $('freelance').checked,
+    employment: chosen('employment'), work_modes: chosen('work_modes'),
+    smart: $('smart').checked, discover_contacts: $('discover_contacts').checked,
   };
   localStorage.setItem('jobscraper', JSON.stringify({ ...body, remote: body.include_remote }));
   clearTimeout(timer);
@@ -251,7 +280,7 @@ async function poll() {
     const line = $('statusLine');
     line.replaceChildren();
     if (data.finished) {
-      line.textContent = `Finished in ${data.seconds}s. ${data.total} jobs found.`;
+      line.textContent = `Finished in ${data.seconds}s. ${data.total} job${data.total === 1 ? '' : 's'} found.`;
     } else {
       line.append(el('span', { className: 'spinner' }), `Searching… ${data.total} jobs so far (${Math.round(data.seconds)}s)` + (running.length ? ` · reading ${running.slice(0, 4).join(', ')}${running.length > 4 ? '…' : ''}` : ''));
     }
@@ -279,13 +308,15 @@ function safeUrl(url) { return /^https?:\/\//i.test(url || '') ? url : '#'; }
 function jobNode(j) {
   const title = el('h2', {}, el('a', { href: safeUrl(j.url), target: '_blank', rel: 'noopener noreferrer', textContent: j.title }));
   const meta = el('div', { className: 'meta' });
-  for (const part of [j.company, j.location, j.remote && !/remote/i.test(j.location) ? 'Remote' : '', j.source, j.posted, j.salary, j.experience, j.job_type])
+  for (const part of [j.company, j.location, j.work_mode, j.source, j.posted, j.salary, j.experience, j.job_type])
     if (part) meta.append(el('span', { textContent: part }));
   const node = el('article', { className: 'job' }, title, meta);
   if (j.emails.length || j.phones.length) {
     const box = el('div', { className: 'contacts' });
     for (const e of j.emails) box.append(el('a', { className: 'contact', href: 'mailto:' + e, textContent: '✉ ' + e }));
     for (const p of j.phones) box.append(el('a', { className: 'contact', href: 'tel:' + p.replace(/[^\d+]/g, ''), textContent: '☎ ' + p }));
+    if (j.contact_source && j.contact_source !== j.url)
+      box.append(el('a', { href: safeUrl(j.contact_source), target: '_blank', rel: 'noopener noreferrer', textContent: 'Email source' }));
     node.append(box);
   }
   if (j.apply_url && j.apply_url !== j.url)
@@ -299,9 +330,9 @@ function jobNode(j) {
 }
 
 function render() {
-  const shown = visible();
+  const shown = visible().sort((a, b) => b.relevance - a.relevance);
   const withContact = jobs.filter((j) => j.emails.length || j.phones.length).length;
-  $('count').textContent = `${shown.length}${shown.length !== jobs.length ? ' of ' + jobs.length : ''} jobs · ${withContact} with contact`;
+  $('count').textContent = `${shown.length}${shown.length !== jobs.length ? ' of ' + jobs.length : ''} job${jobs.length === 1 ? '' : 's'} · ${withContact} with contact`;
   const cap = 400;
   $('list').replaceChildren(...shown.slice(0, cap).map(jobNode));
   if (!shown.length) $('list').append(el('div', { className: 'empty', textContent: jobs.length ? 'Nothing matches the filter.' : 'No jobs yet.' }));

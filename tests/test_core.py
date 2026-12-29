@@ -123,12 +123,12 @@ def _run(query):
 
 
 def test_freelance_projects_skip_the_location_rule_only_when_remote():
-    titles, _ = _run(Query("x", "Ahmedabad, India", freelance=True, details=False))
+    titles, _ = _run(Query("gig", "Ahmedabad, India", freelance=True, details=False))
     assert titles == ["Remote gig", "Remote gig two"]
 
 
 def test_experience_filter_in_engine():
-    titles, report = _run(Query("x", "Ahmedabad, India", freelance=True, details=False, experience=2))
+    titles, report = _run(Query("gig", "Ahmedabad, India", freelance=True, details=False, experience=2))
     assert titles == ["Remote gig two"] and report.wrong_exp == 1
 
 

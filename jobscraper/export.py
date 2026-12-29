@@ -22,6 +22,10 @@ COLUMNS = [
     ("Experience", lambda j: j.experience),
     ("Job type", lambda j: j.job_type),
     ("Remote", lambda j: "Yes" if j.remote else ""),
+    ("Employment", lambda j: ", ".join(j.employment)),
+    ("Work mode", lambda j: j.work_mode),
+    ("Company website", lambda j: j.company_url),
+    ("Email source", lambda j: j.contact_source),
     ("Job description", lambda j: j.description),
 ]
 
@@ -59,10 +63,10 @@ def to_xlsx(jobs: list[Job]) -> bytes:
                 value = "'" + value
             row.append(value[:32000])
         ws.append(row)
-    widths = [38, 26, 24, 14, 12, 30, 20, 45, 30, 20, 14, 14, 8, 80]
+    widths = [38, 26, 24, 14, 12, 30, 20, 45, 30, 20, 14, 14, 8, 22, 15, 36, 42, 80]
     for i, width in enumerate(widths):
         ws.column_dimensions[ws.cell(row=1, column=i + 1).column_letter].width = width
-    link_cols = [i + 1 for i, (name, _) in enumerate(COLUMNS) if name in ("Link", "Apply link")]
+    link_cols = [i + 1 for i, (name, _) in enumerate(COLUMNS) if name in ("Link", "Apply link", "Email source", "Company website")]
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = Alignment(vertical="top", wrap_text=cell.column == len(COLUMNS))

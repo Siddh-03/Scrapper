@@ -41,9 +41,11 @@ class Shine(Source):
                     country="India",
                     url=f"{self.home}/jobs/{slug}",
                     description=html_to_text(r.get("jJD") or r.get("jJDT") or ""),
-                    posted=(r.get("jPDate") or "")[:10],
+                    posted=r.get("jPDate") or "",
                     salary=r.get("jSal") or "",
                     experience=r.get("jExp") or "",
+                    company_url=r.get("cCDom") or "",
+                    extra={"skills": r.get("jKwd") or ""},
                     emails=emails,
                     phones=phones,
                 )

@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from bs4 import BeautifulSoup
 
+from .keywords import keyword_matches  # re-export for source modules
+
 _BLOCK_TAGS = ("p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section")
 
 
@@ -53,22 +55,6 @@ def norm(text: str | None) -> str:
     text = unicodedata.normalize("NFKD", str(text or ""))
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
     return re.sub(r"[^a-z0-9+#]+", " ", text).strip()
-
-
-_STOP = {"a", "an", "the", "and", "or", "of", "in", "for", "to", "jobs", "job", "at"}
-
-
-def keyword_matches(keyword: str, *texts: str | None) -> bool:
-    """True when every meaningful word of the keyword appears in the texts.
-
-    For sources that return a whole feed and have no search of their own.
-    "qa engineer" matches "Senior QA Automation Engineer".
-    """
-    words = [w for w in norm(keyword).split() if w not in _STOP]
-    if not words:
-        return True
-    hay = " " + norm(" ".join(t for t in texts if t)) + " "
-    return all(re.search(rf"(?<![a-z0-9]){re.escape(w)}", hay) for w in words)
 
 
 _AGO = re.compile(r"(\d+)\+?\s*(minute|min|hour|hr|day|week|month|year|d|h|w|mo|m|y)s?\b", re.I)
